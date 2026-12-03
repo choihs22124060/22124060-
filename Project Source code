@@ -1,0 +1,477 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>주간 시간표 및 알람</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 25px;
+    font-family: Arial, sans-serif;
+    background: #f4f6fb;
+    color: #222;
+}
+
+.container {
+    max-width: 1100px;
+    margin: auto;
+}
+
+h1 {
+    text-align: center;
+    color: #4263eb;
+}
+
+button {
+    padding: 10px 15px;
+    border: none;
+    border-radius: 8px;
+    background: #4263eb;
+    color: white;
+    cursor: pointer;
+    margin: 5px;
+}
+
+button:hover {
+    opacity: 0.85;
+}
+
+.schedule {
+    width: 100%;
+    border-collapse: collapse;
+    background: white;
+    margin-top: 20px;
+}
+
+.schedule th,
+.schedule td {
+    border: 1px solid #ddd;
+    padding: 12px;
+    text-align: center;
+    height: 65px;
+}
+
+.schedule th {
+    background: #4263eb;
+    color: white;
+}
+
+.schedule td {
+    cursor: pointer;
+}
+
+.schedule td:hover {
+    background: #eef1ff;
+}
+
+.event {
+    background: #dce5ff;
+    border-radius: 6px;
+    padding: 7px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.event strong {
+    display: block;
+}
+
+input, select {
+    padding: 9px;
+    margin: 5px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+}
+
+.panel {
+    background: white;
+    padding: 20px;
+    margin-top: 20px;
+    border-radius: 12px;
+}
+
+#eventList {
+    line-height: 2;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>📅 나의 주간 시간표</h1>
+
+<div style="text-align:center">
+    <button onclick="changeWeek(-1)">이전 주</button>
+    <button onclick="changeWeek(0)">이번 주</button>
+    <button onclick="changeWeek(1)">다음 주</button>
+</div>
+
+<table class="schedule">
+<thead>
+<tr>
+    <th>시간</th>
+    <th>월</th>
+    <th>화</th>
+    <th>수</th>
+    <th>목</th>
+    <th>금</th>
+    <th>토</th>
+    <th>일</th>
+</tr>
+</thead>
+<tbody id="scheduleBody"></tbody>
+</table>
+
+<div class="panel">
+
+<h2>➕ 일정 추가 및 수정</h2>
+
+<input type="text" id="title" placeholder="일정명">
+
+<select id="day">
+    <option value="1">월요일</option>
+    <option value="2">화요일</option>
+    <option value="3">수요일</option>
+    <option value="4">목요일</option>
+    <option value="5">금요일</option>
+    <option value="6">토요일</option>
+    <option value="0">일요일</option>
+</select>
+
+<input type="time" id="start" value="09:00">
+<input type="time" id="end" value="10:00">
+
+<input type="text" id="place" placeholder="장소">
+
+<button onclick="addEvent()">일정 저장</button>
+<button onclick="deleteEvent()">일정 삭제</button>
+
+</div>
+
+<div class="panel">
+
+<h2>🔔 자동 알람 설정</h2>
+
+<label>알람 시간:</label>
+
+<select id="alarmTime">
+    <option value="0">정각</option>
+    <option value="5">5분 전</option>
+    <option value="10" selected>10분 전</option>
+    <option value="15">15분 전</option>
+    <option value="30">30분 전</option>
+    <option value="60">1시간 전</option>
+</select>
+
+<button onclick="enableNotification()">
+    알림 권한 허용
+</button>
+
+<p id="alarmStatus">알람 대기 중</p>
+
+</div>
+
+<div class="panel">
+
+<h2>📋 등록된 일정</h2>
+<div id="eventList"></div>
+
+</div>
+
+</div>
+
+<script>
+
+// 일정 데이터 불러오기
+let events = JSON.parse(
+    localStorage.getItem("events") || "[]"
+);
+
+let selectedId = null;
+let weekOffset = 0;
+let firedAlarms = new Set();
+
+// 데이터 저장
+function saveData() {
+    localStorage.setItem(
+        "events",
+        JSON.stringify(events)
+    );
+    render();
+}
+
+// 일정 추가 및 수정
+function addEvent() {
+
+    const title = document.getElementById("title").value;
+    const day = Number(document.getElementById("day").value);
+    const start = document.getElementById("start").value;
+    const end = document.getElementById("end").value;
+    const place = document.getElementById("place").value;
+
+    if (!title || !start || !end || end <= start) {
+        alert("일정명과 올바른 시간을 입력하세요.");
+        return;
+    }
+
+    const event = {
+        id: selectedId || Date.now(),
+        title,
+        day,
+        start,
+        end,
+        place
+    };
+
+    if (selectedId) {
+        events = events.map(e =>
+            e.id === selectedId ? event : e
+        );
+    } else {
+        events.push(event);
+    }
+
+    selectedId = null;
+
+    clearForm();
+    saveData();
+}
+
+// 입력창 초기화
+function clearForm() {
+    document.getElementById("title").value = "";
+    document.getElementById("place").value = "";
+    document.getElementById("start").value = "09:00";
+    document.getElementById("end").value = "10:00";
+}
+
+// 일정 선택
+function editEvent(id) {
+
+    const event = events.find(e => e.id === id);
+
+    if (!event) return;
+
+    selectedId = id;
+
+    document.getElementById("title").value = event.title;
+    document.getElementById("day").value = event.day;
+    document.getElementById("start").value = event.start;
+    document.getElementById("end").value = event.end;
+    document.getElementById("place").value = event.place;
+}
+
+// 일정 삭제
+function deleteEvent() {
+
+    if (!selectedId) {
+        alert("삭제할 일정을 먼저 선택하세요.");
+        return;
+    }
+
+    events = events.filter(e => e.id !== selectedId);
+
+    selectedId = null;
+    clearForm();
+    saveData();
+}
+
+// 주간 시간표 표시
+function render() {
+
+    const body = document.getElementById("scheduleBody");
+    body.innerHTML = "";
+
+    for (let hour = 8; hour < 22; hour++) {
+
+        let row = document.createElement("tr");
+
+        let timeCell = document.createElement("td");
+        timeCell.textContent =
+            String(hour).padStart(2, "0") + ":00";
+
+        row.appendChild(timeCell);
+
+        for (let day = 1; day <= 7; day++) {
+
+            let actualDay = day === 7 ? 0 : day;
+
+            let cell = document.createElement("td");
+
+            let dailyEvents = events.filter(e =>
+                e.day === actualDay &&
+                Number(e.start.split(":")[0]) === hour
+            );
+
+            dailyEvents.forEach(event => {
+
+                let div = document.createElement("div");
+                div.className = "event";
+
+                let title = document.createElement("strong");
+                title.textContent = event.title;
+
+                let time = document.createElement("span");
+                time.textContent =
+                    event.start + " ~ " + event.end;
+
+                let place = document.createElement("div");
+                place.textContent = event.place || "";
+
+                div.append(title, time, place);
+
+                div.onclick = () => editEvent(event.id);
+
+                cell.appendChild(div);
+            });
+
+            row.appendChild(cell);
+        }
+
+        body.appendChild(row);
+    }
+
+    renderList();
+}
+
+// 일정 목록 표시
+function renderList() {
+
+    const list = document.getElementById("eventList");
+
+    list.innerHTML = "";
+
+    events.forEach(event => {
+
+        const div = document.createElement("div");
+
+        const dayNames = [
+            "일", "월", "화", "수",
+            "목", "금", "토"
+        ];
+
+        div.textContent =
+            dayNames[event.day] + "요일 | " +
+            event.title + " | " +
+            event.start + " ~ " +
+            event.end + " | " +
+            event.place;
+
+        div.onclick = () => editEvent(event.id);
+
+        list.appendChild(div);
+    });
+}
+
+// 알림 권한 요청
+function enableNotification() {
+
+    if (!("Notification" in window)) {
+        alert("이 브라우저는 알림을 지원하지 않습니다.");
+        return;
+    }
+
+    Notification.requestPermission().then(permission => {
+
+        if (permission === "granted") {
+            alert("알림 권한이 허용되었습니다.");
+        } else {
+            alert("알림 권한이 거부되었습니다.");
+        }
+    });
+}
+
+// 이번 주 월요일 날짜 계산
+function getMonday(date) {
+
+    const d = new Date(date);
+
+    const day = (d.getDay() + 6) % 7;
+
+    d.setDate(d.getDate() - day);
+    d.setHours(0, 0, 0, 0);
+
+    return d;
+}
+
+// 알람 확인
+function checkAlarm() {
+
+    if (
+        !("Notification" in window) ||
+        Notification.permission !== "granted"
+    ) return;
+
+    const now = new Date();
+    const monday = getMonday(now);
+
+    events.forEach(event => {
+
+        const dayIndex = (event.day + 6) % 7;
+
+        const eventDate = new Date(monday);
+        eventDate.setDate(
+            eventDate.getDate() + dayIndex
+        );
+
+        const [hour, minute] = event.start.split(":").map(Number);
+
+        eventDate.setHours(hour, minute, 0, 0);
+
+        const alarmDate = new Date(
+            eventDate.getTime() -
+            Number(document.getElementById("alarmTime").value) * 60000
+        );
+
+        const key = event.id + "_" + eventDate.toDateString();
+
+        if (
+            now >= alarmDate &&
+            now < new Date(alarmDate.getTime() + 15000) &&
+            !firedAlarms.has(key)
+        ) {
+
+            firedAlarms.add(key);
+
+            new Notification("📢 일정 알림", {
+                body: event.title +
+                    " 시작 시간: " + event.start
+            });
+
+            document.getElementById("alarmStatus").textContent =
+                event.title + " 알림을 보냈습니다.";
+        }
+    });
+}
+
+// 주간 이동
+function changeWeek(value) {
+
+    if (value === 0) {
+        weekOffset = 0;
+    } else {
+        weekOffset += value;
+    }
+
+    render();
+}
+
+// 15초마다 알람 확인
+setInterval(checkAlarm, 15000);
+
+// 최초 실행
+render();
+
+</script>
+
+</body>
+</html>
