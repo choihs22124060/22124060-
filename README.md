@@ -1,4 +1,4 @@
-[weekly_timetable_alarm.html](https://github.com/user-attachments/files/35806085/weekly_timetable_alarm.html)# 22124060 최혁수 딥러닝 프로젝트
+# 22124060 최혁수 딥러닝 프로젝트
 
 ## 2.프로젝트 소개
 
